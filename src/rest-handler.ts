@@ -55,7 +55,7 @@ function makeHandler(endpoint: EndpointSchema) {
     // Apply custom headers
     if (endpoint.headers) {
       for (const [headerName, headerValue] of Object.entries(endpoint.headers)) {
-        const resolved = resolveHeaderTemplate(headerValue, body);
+        const resolved = resolveHeaderTemplate(headerValue, body as Record<string, unknown>);
         res.setHeader(headerName, resolved);
       }
     }
@@ -81,14 +81,14 @@ function sleep(ms: number): Promise<void> {
  *
  * Example: "{{ total }}" → String value of body.total
  */
-function resolveHeaderTemplate(template: string, body: unknown): string {
+function resolveHeaderTemplate(template: string, body: Record<string, unknown>): string {
   return template.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, path: string) => {
     const value = resolvePath(body, path);
     return value !== undefined ? String(value) : "";
   });
 }
 
-function resolvePath(obj: unknown, dotPath: string): unknown {
+function resolvePath(obj: Record<string, unknown>, dotPath: string): unknown {
   return dotPath.split(".").reduce<unknown>((acc, key) => {
     if (acc && typeof acc === "object" && key in (acc as Record<string, unknown>)) {
       return (acc as Record<string, unknown>)[key];
@@ -141,7 +141,7 @@ export function buildIntrospectionRouter(schema: MockSchema): Router {
   });
 
   router.get("/__mock/generate/:index", (req: Request, res: Response) => {
-    const index = parseInt(req.params.index, 10);
+    const index = parseInt(String(req.params.index), 10);
     const endpoints = schema.endpoints ?? [];
     if (isNaN(index) || index < 0 || index >= endpoints.length) {
       res.status(404).json({ error: `No endpoint at index ${index}` });

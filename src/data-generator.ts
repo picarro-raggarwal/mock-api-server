@@ -1,6 +1,12 @@
 import { faker } from '@faker-js/faker';
 import type { FieldSchema, CountRange } from './types';
 
+let incrementCounter = 0;
+
+export function resetIncrementCounter(): void {
+  incrementCounter = 0;
+}
+
 interface GenContext {
   /** Shared counter for 'increment' generators within a single array iteration */
   arrayCounter: { value: number };
@@ -26,7 +32,7 @@ function callFaker(generate: string, schema: FieldSchema, ctx: GenContext): unkn
 
     // ── Sequence ─────────────────────────────────────────────────────────────
     case 'increment':
-      return ctx.arrayCounter.value;
+      return incrementCounter > 0 ? incrementCounter : ctx.arrayCounter.value;
 
     // ── UUID ─────────────────────────────────────────────────────────────────
     case 'uuid':
@@ -157,7 +163,7 @@ export function generateValue(schema: FieldSchema, ctx?: GenContext): unknown {
 
 // ─── Object generator ────────────────────────────────────────────────────────
 
-function generateObject(
+export function generateObject(
   objectSchema: Record<string, FieldSchema>,
   ctx: GenContext,
 ): Record<string, unknown> {

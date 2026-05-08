@@ -37,6 +37,8 @@ export interface FieldSchema {
   items?: FieldSchema;
 }
 
+export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
 export interface EndpointSchema {
   method: string;
   path: string;
@@ -44,15 +46,22 @@ export interface EndpointSchema {
   delay?: number;
   statusCode?: number;
   response: FieldSchema;
+  disabled?: boolean;
+  headers?: Record<string, string>;
 }
+
+export type SocketTrigger = "interval" | "connect" | "request";
 
 export interface SocketEventSchema {
   event: string;
   description?: string;
-  trigger: 'interval' | 'connect';
+  trigger: SocketTrigger;
   interval?: number;
   namespace?: string;
   payload: FieldSchema;
+  disabled?: boolean;
+  listenEvent?: string;
+  broadcast?: boolean;
 }
 
 export interface MockSchema {
