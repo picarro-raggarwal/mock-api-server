@@ -1,0 +1,475 @@
+/**
+ * mock-api-server — Schema Reference File
+ * =========================================
+ * This file documents every rule for building a mock schema.
+ * Copy it as your starting point and fill in your own endpoints / sockets.
+ *
+ * Format: JSON with comments (JSON5).
+ *   ✓ // single-line comments
+ *   ✓ /* block comments *\/
+ *   ✓ trailing commas in arrays and objects
+ *   ✓ standard JSON (plain .json files are also accepted)
+ *
+ * Run:  npm run dev -- --schema ./my-schema.jsonc
+ */
+{
+  // ── Top-level metadata ────────────────────────────────────────────────────
+  // Both fields are optional strings shown in server startup output.
+  "version": "1.0",
+  "title":   "My App Mock API",
+
+  // =========================================================================
+  // ENDPOINTS  (required array, can be empty [])
+  // =========================================================================
+  // Each entry describes one REST endpoint the server will serve.
+  "endpoints": [
+
+    // ── Minimal endpoint ───────────────────────────────────────────────────
+    {
+      // method     required  GET | POST | PUT | PATCH | DELETE  (case-insensitive)
+      "method": "GET",
+
+      // path       required  Express-style path, must start with "/"
+      //            Supports path parameters:  /api/items/:id
+      "path": "/api/health",
+
+      // description  optional  Human-readable label (ignored at runtime)
+      "description": "Service health check",
+
+      // statusCode   optional  HTTP status code integer 100–599  (default: 200)
+      "statusCode": 200,
+
+      // delay        optional  Milliseconds to wait before responding (default: 0)
+      //              Simulates real network/processing latency.
+      "delay": 50,
+
+      // response     required  A FieldSchema node describing the response body.
+      //              See the FieldSchema section below for all options.
+      "response": {
+        "type": "object",
+        "schema": {
+          "status": { "type": "string", "staticValue": "ok", "randomize": false }
+        }
+      }
+    },
+
+    // ── POST with 201 Created ─────────────────────────────────────────────
+    {
+      "method": "POST",
+      "path": "/api/items",
+      "statusCode": 201,
+      "delay": 120,
+      "response": {
+        "type": "object",
+        "schema": {
+          "id":      { "type": "string", "generate": "uuid" },
+          "created": { "type": "boolean", "staticValue": true, "randomize": false }
+        }
+      }
+    },
+
+    // ── Path parameter  (:id)  ────────────────────────────────────────────
+    {
+      "method": "PUT",
+      "path": "/api/items/:id",
+      "statusCode": 200,
+      "response": {
+        "type": "object",
+        "schema": {
+          "status": { "type": "string", "staticValue": "updated", "randomize": false }
+        }
+      }
+    },
+
+    {
+      "method": "DELETE",
+      "path": "/api/items/:id",
+      "statusCode": 200,
+      "response": {
+        "type": "object",
+        "schema": {
+          "status": { "type": "string", "staticValue": "deleted", "randomize": false }
+        }
+      }
+    },
+
+    // =========================================================================
+    // FIELD SCHEMA — All Types
+    // =========================================================================
+
+    // ── type: "string" ────────────────────────────────────────────────────
+    //
+    //   generate   optional  Generator key (see Generator Reference below)
+    //   args       optional  Extra arguments forwarded to the generator
+    //   staticValue + randomize: false  →  always returns the fixed value
+    {
+      "method": "GET",
+      "path": "/api/examples/strings",
+      "response": {
+        "type": "object",
+        "schema": {
+          // Pinned value — always "admin"
+          "role":          { "type": "string", "staticValue": "admin", "randomize": false },
+
+          // Generated values
+          "id":            { "type": "string", "generate": "uuid" },
+          "username":      { "type": "string", "generate": "internet.username" },
+          "email":         { "type": "string", "generate": "internet.email" },
+          "domain":        { "type": "string", "generate": "internet.domainWord" },
+          "name":          { "type": "string", "generate": "person.fullName" },
+          "firstName":     { "type": "string", "generate": "person.firstName" },
+          "lastName":      { "type": "string", "generate": "person.lastName" },
+          "note":          { "type": "string", "generate": "lorem.sentence" },
+          "tag":           { "type": "string", "generate": "lorem.word" },
+          "department":    { "type": "string", "generate": "commerce.department" },
+          "productName":   { "type": "string", "generate": "commerce.productName" },
+
+          // args.length  — number of characters (default 8)
+          "code":          { "type": "string", "generate": "string.alphanumeric", "args": { "length": 12 } },
+
+          // presence: 0.7  — 70 % chance this field has a real value; 30 % returns null
+          "nickname":      { "type": "string", "generate": "internet.username", "presence": 0.7 }
+        }
+      }
+    },
+
+    // ── type: "number" ────────────────────────────────────────────────────
+    //
+    //   generate     "number.int" | "number.float" | "timestamp" | "increment"
+    //   min / max    range for number generators (top-level OR inside args)
+    //   args         { fractionDigits: N }  for number.float
+    //                { min, max }  alternative location for range
+    {
+      "method": "GET",
+      "path": "/api/examples/numbers",
+      "response": {
+        "type": "object",
+        "schema": {
+          // Integer in range
+          "age":        { "type": "number", "generate": "number.int",   "min": 18, "max": 90 },
+
+          // Integer via args (same effect, different location)
+          "score":      { "type": "number", "generate": "number.int",   "args": { "min": 0, "max": 100 } },
+
+          // Float with 2 decimal places
+          "price":      { "type": "number", "generate": "number.float", "min": 0.01, "max": 999.99, "args": { "fractionDigits": 2 } },
+
+          // Current Unix epoch seconds  (no min/max needed)
+          "createdAt":  { "type": "number", "generate": "timestamp" },
+
+          // Pinned value
+          "version":    { "type": "number", "staticValue": 42, "randomize": false }
+        }
+      }
+    },
+
+    // ── type: "boolean" ───────────────────────────────────────────────────
+    {
+      "method": "GET",
+      "path": "/api/examples/booleans",
+      "response": {
+        "type": "object",
+        "schema": {
+          // Random true/false
+          "isActive":   { "type": "boolean", "randomize": true },
+
+          // Always true
+          "isVerified": { "type": "boolean", "staticValue": true, "randomize": false },
+
+          // Optional — 50 % chance present
+          "isAdmin":    { "type": "boolean", "randomize": true, "presence": 0.5 }
+        }
+      }
+    },
+
+    // ── type: "enum" ──────────────────────────────────────────────────────
+    //
+    //   options     required  non-empty string array — one is picked at random
+    //   staticValue + randomize: false  →  pin to one specific option
+    //                                      (must be a value that exists in options)
+    {
+      "method": "GET",
+      "path": "/api/examples/enums",
+      "response": {
+        "type": "object",
+        "schema": {
+          // Random pick from options
+          "status":    { "type": "enum", "options": ["ACTIVE", "INACTIVE", "FAILED"] },
+
+          // Pinned value — always "operator"
+          //   rule: staticValue must be one of the listed options
+          "role":      { "type": "enum", "options": ["admin", "operator", "viewer"], "staticValue": "operator", "randomize": false },
+
+          // Optional enum — 40 % chance present (null otherwise)
+          "priority":  { "type": "enum", "options": ["LOW", "MEDIUM", "HIGH"], "presence": 0.4 }
+        }
+      }
+    },
+
+    // ── type: "null" ──────────────────────────────────────────────────────
+    //   Always returns null.  Useful for reserved/placeholder fields.
+    {
+      "method": "GET",
+      "path": "/api/examples/nulls",
+      "response": {
+        "type": "object",
+        "schema": {
+          "error":  { "type": "null" },
+          "cursor": { "type": "null" }
+        }
+      }
+    },
+
+    // ── type: "object" ────────────────────────────────────────────────────
+    //
+    //   schema    optional  Map of field name → FieldSchema (any depth of nesting)
+    //             Omitting schema (or using {}) generates an empty object {}.
+    {
+      "method": "GET",
+      "path": "/api/examples/objects",
+      "response": {
+        "type": "object",
+        "schema": {
+          "user": {
+            "type": "object",
+            "schema": {
+              "id":    { "type": "string", "generate": "uuid" },
+              "email": { "type": "string", "generate": "internet.email" },
+              "address": {
+                // Objects can be nested to any depth
+                "type": "object",
+                "schema": {
+                  "city":    { "type": "string", "generate": "lorem.word" },
+                  "country": { "type": "string", "staticValue": "US", "randomize": false }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    // ── type: "array" ─────────────────────────────────────────────────────
+    //
+    //   items    required  FieldSchema describing each array element
+    //   count    optional  How many elements to generate:
+    //              - fixed number:         "count": 5
+    //              - random in range:      "count": { "min": 2, "max": 10 }
+    //                                       min ≥ 0, max ≥ 1, min ≤ max
+    //              - omitted (default):    generates exactly 1 element
+    {
+      "method": "GET",
+      "path": "/api/examples/arrays",
+      "response": {
+        "type": "object",
+        "schema": {
+          // Fixed count
+          "tags": {
+            "type": "array",
+            "count": 3,
+            "items": { "type": "string", "generate": "lorem.word" }
+          },
+
+          // Random count
+          "users": {
+            "type": "array",
+            "count": { "min": 2, "max": 8 },
+            "items": {
+              "type": "object",
+              "schema": {
+                "id":   { "type": "string", "generate": "uuid" },
+                "name": { "type": "string", "generate": "person.fullName" }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    // ── "increment" generator ─────────────────────────────────────────────
+    //
+    //   Inside an array, "increment" counts 1, 2, 3 … per item.
+    //   The counter resets to 1 for each new array generation.
+    //   Multiple "increment" fields in the SAME item all return the SAME value
+    //   (they all represent "which item is this?").
+    {
+      "method": "GET",
+      "path": "/api/examples/increment",
+      "response": {
+        "type": "object",
+        "schema": {
+          "steps": {
+            "type": "array",
+            "count": 4,
+            "items": {
+              "type": "object",
+              "schema": {
+                "step_id":  { "type": "number", "generate": "increment" }, // 1, 2, 3, 4
+                "sequence": { "type": "number", "generate": "increment" }, // same as step_id
+                "label":    { "type": "string", "generate": "lorem.word"  }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    // ── "helpers.arrayElement" generator ─────────────────────────────────
+    //
+    //   Picks a random value from a fixed list you supply.
+    //   args.array  required  non-empty array  (strings, numbers, or mixed)
+    {
+      "method": "GET",
+      "path": "/api/examples/array-element",
+      "response": {
+        "type": "object",
+        "schema": {
+          "driver": {
+            "type": "string",
+            "generate": "helpers.arrayElement",
+            "args": { "array": ["DriverA", "DriverB", "DriverC"] }
+          }
+        }
+      }
+    },
+
+    // ── Top-level array response ──────────────────────────────────────────
+    //   The response itself can be an array (not always wrapped in an object).
+    {
+      "method": "GET",
+      "path": "/api/users",
+      "response": {
+        "type": "array",
+        "count": { "min": 3, "max": 10 },
+        "items": {
+          "type": "object",
+          "schema": {
+            "id":       { "type": "string", "generate": "uuid" },
+            "name":     { "type": "string", "generate": "person.fullName" },
+            "email":    { "type": "string", "generate": "internet.email" },
+            "isActive": { "type": "boolean", "randomize": true }
+          }
+        }
+      }
+    }
+
+  ], // end endpoints
+
+  // =========================================================================
+  // SOCKETS  (optional array — omit or use [] to disable)
+  // =========================================================================
+  // Each entry describes a Socket.IO event the server emits.
+  "sockets": [
+
+    // ── trigger: "interval" ───────────────────────────────────────────────
+    //   Emits the event repeatedly on a timer to ALL connected clients.
+    //
+    //   interval   required when trigger is "interval"
+    //              Milliseconds between emits (positive integer, e.g. 3000)
+    {
+      // event      required  Socket.IO event name clients listen to
+      "event": "live_data",
+
+      // description  optional  Human-readable label
+      "description": "Streaming sensor readings every 2 seconds",
+
+      "trigger": "interval",
+      "interval": 2000,
+
+      // namespace  optional  Socket.IO namespace (default "/")
+      //            Must start with "/"
+      //            Use separate namespaces to partition event streams.
+      "namespace": "/",
+
+      // payload    required  FieldSchema for the emitted data
+      "payload": {
+        "type": "object",
+        "schema": {
+          "timestamp": { "type": "number", "generate": "timestamp" },
+          "value":     { "type": "number", "generate": "number.float", "min": 0, "max": 100, "args": { "fractionDigits": 2 } },
+          "unit":      { "type": "enum",   "options": ["%", "psi", "°C"] }
+        }
+      }
+    },
+
+    // ── trigger: "connect" ────────────────────────────────────────────────
+    //   Emits the event ONCE to each client immediately when they connect.
+    //   "interval" is not used (and not allowed) for this trigger.
+    {
+      "event": "server_info",
+      "description": "Sent once to each client on connection",
+      "trigger": "connect",
+      "namespace": "/",
+      "payload": {
+        "type": "object",
+        "schema": {
+          "server":    { "type": "string", "staticValue": "mock-api-server", "randomize": false },
+          "version":   { "type": "string", "staticValue": "1.0.0",          "randomize": false },
+          "timestamp": { "type": "number", "generate": "timestamp" }
+        }
+      }
+    }
+
+  ] // end sockets
+
+  // =========================================================================
+  // GENERATOR REFERENCE
+  // =========================================================================
+  // Use these strings as the "generate" value in string and number fields.
+  //
+  // ── Timestamp / sequence ──────────────────────────────────────────────
+  //   "timestamp"              Unix epoch seconds (current time)
+  //   "increment"              1, 2, 3 … per item inside an array
+  //
+  // ── Identity ──────────────────────────────────────────────────────────
+  //   "uuid"                   UUID v4  (alias: "string.uuid")
+  //   "string.alphanumeric"    Random alphanumeric string
+  //                            args: { "length": 8 }  (default 8)
+  //
+  // ── Numbers ───────────────────────────────────────────────────────────
+  //   "number.int"             Random integer
+  //                            range: "min" / "max"  OR  "args": { "min", "max" }
+  //   "number.float"           Random decimal
+  //                            range: "min" / "max"
+  //                            precision: "args": { "fractionDigits": 2 }
+  //
+  // ── Internet / network ────────────────────────────────────────────────
+  //   "internet.username"      e.g. "john_doe42"
+  //   "internet.email"         e.g. "jane@example.com"
+  //   "internet.domainWord"    e.g. "acme"
+  //
+  // ── Lorem ipsum ───────────────────────────────────────────────────────
+  //   "lorem.sentence"         A short random sentence
+  //   "lorem.word"             A single random word
+  //
+  // ── People ────────────────────────────────────────────────────────────
+  //   "person.fullName"        e.g. "Alice Smith"
+  //   "person.firstName"       e.g. "Alice"
+  //   "person.lastName"        e.g. "Smith"
+  //
+  // ── Commerce ──────────────────────────────────────────────────────────
+  //   "commerce.department"    e.g. "Electronics"
+  //   "commerce.productName"   e.g. "Ergonomic Metal Chair"
+  //
+  // ── Helpers ───────────────────────────────────────────────────────────
+  //   "helpers.arrayElement"   Random pick from a fixed list
+  //                            args: { "array": ["A", "B", "C"] }  (required)
+  //
+  // =========================================================================
+  // COMMON FIELD RULES SUMMARY
+  // =========================================================================
+  //
+  //  presence       0–1 float   Probability the field has a real value.
+  //                             When it fails → field returns null.
+  //                             Omit for always-present fields.
+  //
+  //  staticValue                Pin the field to this exact value.
+  //                  +
+  //  randomize: false           BOTH required to pin a value. If you set
+  //                             staticValue but forget randomize: false,
+  //                             the server will warn and generate randomly.
+  //
+  //  generate                   If both generate and staticValue+randomize:false
+  //                             are set, staticValue wins (generate is ignored).
+  //
+}

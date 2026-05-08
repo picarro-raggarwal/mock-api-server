@@ -1,0 +1,154 @@
+---
+description: Validation rules and structure guide for mock-api-server schema files (.jsonc / mock-schema.json)
+globs: **/*.jsonc,**/mock-schema*.json
+alwaysApply: false
+---
+
+# Mock Schema File Rules
+
+This project uses schema files to drive a mock REST + Socket.IO server.
+When the user edits a schema file, validate and fix it according to these rules.
+**Run `npm run validate -- --schema <file>` to check a schema before starting the server.**
+
+---
+
+## Top-Level Shape
+
+```jsonc
+{
+  "version": "1.0",       // optional string
+  "title":   "My Schema", // optional string
+  "endpoints": [...],     // REQUIRED array (can be [])
+  "sockets":   [...]      // optional array
+}
+```
+
+---
+
+## Endpoint Rules
+
+Every object in `endpoints` must have:
+
+| Field | Rule |
+|---|---|
+| `method` | **Required.** One of: `GET POST PUT PATCH DELETE` (case-insensitive) |
+| `path` | **Required.** Must start with `/`. Supports Express params: `/api/items/:id` |
+| `statusCode` | Optional integer `100–599`. Default `200` |
+| `delay` | Optional non-negative integer (ms). Default `0` |
+| `response` | **Required.** A FieldSchema node |
+
+---
+
+## Socket Event Rules
+
+Every object in `sockets` must have:
+
+| Field | Rule |
+|---|---|
+| `event` | **Required.** Non-empty string (Socket.IO event name) |
+| `trigger` | **Required.** `"interval"` or `"connect"` |
+| `interval` | **Required when trigger is `"interval"`.** Positive integer (ms) |
+| `namespace` | Optional string. Must start with `/`. Default `"/"` |
+| `payload` | **Required.** A FieldSchema node |
+
+---
+
+## FieldSchema Rules
+
+Every field node must have `"type"` — one of:
+`string` `number` `boolean` `enum` `object` `array` `null`
+
+### Common fields (all types)
+
+| Field | Rule |
+|---|---|
+| `presence` | Optional float `0–1`. Probability the field is non-null. |
+| `staticValue` + `randomize: false` | **Both required together** to pin a value. Missing `randomize: false` → value is generated randomly and `staticValue` is ignored (warns). |
+
+### `"string"` and `"number"` — generator field
+
+`"generate"` must be one of:
+
+```
+timestamp          string.alphanumeric   internet.username   lorem.sentence
+increment          number.int            internet.email      lorem.word
+uuid               number.float          internet.domainWord person.fullName
+string.uuid        helpers.arrayElement  commerce.department person.firstName
+                                         commerce.productName person.lastName
+```
+
+**Generator-specific args:**
+
+```jsonc
+// helpers.arrayElement — args.array required, non-empty
+{ "generate": "helpers.arrayElement", "args": { "array": ["A", "B", "C"] } }
+
+// string.alphanumeric — args.length optional, positive integer (default 8)
+{ "generate": "string.alphanumeric", "args": { "length": 12 } }
+
+// number.float — args.fractionDigits optional, integer 0–20
+{ "generate": "number.float", "min": 0, "max": 100, "args": { "fractionDigits": 2 } }
+
+// number.int — min/max at top level or inside args (both work)
+{ "generate": "number.int", "min": 1, "max": 99 }
+{ "generate": "number.int", "args": { "min": 1, "max": 99 } }
+```
+
+`min` must be ≤ `max` (error if violated).
+
+### `"enum"` rules
+
+```jsonc
+// options — REQUIRED, non-empty string array
+{ "type": "enum", "options": ["A", "B", "C"] }
+
+// staticValue must be one of the options when randomize: false
+{ "type": "enum", "options": ["admin", "operator"], "staticValue": "operator", "randomize": false }
+// ✗ BAD — "X" not in options:
+{ "type": "enum", "options": ["A", "B"], "staticValue": "X", "randomize": false }
+```
+
+### `"object"` rules
+
+```jsonc
+// schema — optional map of fieldName → FieldSchema (recursive, any depth)
+{ "type": "object", "schema": { "id": { "type": "string", "generate": "uuid" } } }
+// omitting schema is valid — generates {}
+```
+
+### `"array"` rules
+
+```jsonc
+// items — REQUIRED FieldSchema for each element
+// count — optional: fixed number OR { "min": N, "max": M } where min ≤ max
+{ "type": "array", "count": { "min": 2, "max": 8 }, "items": { ... } }
+{ "type": "array", "count": 5,                       "items": { ... } }
+```
+
+### `"increment"` generator
+
+- Only meaningful **inside `array` items** — warns otherwise.
+- All `increment` fields in the **same array item** return the **same value** (the item index, 1-based).
+- Counter resets for each new array generation.
+
+```jsonc
+// ✓ CORRECT — both get the same value per step (1, 2, 3…)
+"steps": {
+  "type": "array", "count": 3,
+  "items": { "type": "object", "schema": {
+    "step_id":  { "type": "number", "generate": "increment" },
+    "sequence": { "type": "number", "generate": "increment" }
+  }}
+}
+```
+
+---
+
+## Validation command
+
+```bash
+npm run validate -- --schema ./my-schema.jsonc   # check before starting server
+npm run validate -- --help                        # show all rules + valid generators
+```
+
+The server also validates on startup and on every hot-reload. A bad schema prevents loading; the previous valid schema stays active during hot-reload.

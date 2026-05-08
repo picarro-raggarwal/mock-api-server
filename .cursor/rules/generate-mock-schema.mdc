@@ -1,0 +1,350 @@
+---
+description: >
+  Generation instructions for mock-api-server schema files.
+  Use this rule when asked to create or extend a mock schema file for any project
+  (e.g. "generate the mock schema for our APIs" or "add an endpoint to my-schema.jsonc").
+  Works for any app — Vite, Next.js, CRA, Angular, plain HTML, etc.
+alwaysApply: false
+---
+
+# Mock Schema Generation Guide
+
+When asked to generate or extend a mock schema file for **any project**, produce a `.jsonc` file (JSON with `//` comments) that follows the structure below **exactly**. Run `npm run validate -- --schema <file>` in the mock-api-server project to verify before use.
+
+---
+
+## Output file skeleton
+
+```jsonc
+{
+  "version": "1.0",
+  "title": "<App Name> Mock API",
+
+  "endpoints": [
+    // one entry per REST route
+  ],
+
+  "sockets": [
+    // one entry per Socket.IO event (omit section if no sockets needed)
+  ]
+}
+```
+
+---
+
+## Endpoint entry template
+
+```jsonc
+{
+  "method":      "GET",            // GET POST PUT PATCH DELETE
+  "path":        "/api/resource",  // must start with /  — use :param for path params
+  "description": "What it does",   // optional but recommended
+  "statusCode":  200,              // integer 100–599  (default 200)
+  "delay":       80,               // ms latency simulation  (default 0)
+  "response":    { /* FieldSchema */ }
+}
+```
+
+---
+
+## Socket event entry template
+
+```jsonc
+{
+  "event":       "event_name",   // Socket.IO event name
+  "description": "What it emits",
+  "trigger":     "interval",     // "interval" emits on a timer | "connect" emits once on connect
+  "interval":    3000,           // ms — required for "interval" trigger only
+  "namespace":   "/",            // must start with /  (default "/")
+  "payload":     { /* FieldSchema */ }
+}
+```
+
+---
+
+## FieldSchema — complete type reference
+
+Every field value in `response` / `payload` / `schema` is a **FieldSchema** node.
+
+### All types at a glance
+
+| `type` | Required extra fields | Optional extra fields |
+|---|---|---|
+| `"string"` | — | `generate`, `args`, `staticValue`+`randomize:false`, `presence` |
+| `"number"` | — | `generate`, `args`, `min`, `max`, `staticValue`+`randomize:false`, `presence` |
+| `"boolean"` | — | `randomize:true` or `staticValue`+`randomize:false`, `presence` |
+| `"enum"` | `options` (non-empty string array) | `staticValue`+`randomize:false`, `presence` |
+| `"object"` | — | `schema` (map of name→FieldSchema), `presence` |
+| `"array"` | `items` (FieldSchema) | `count` (int or `{min,max}`), `presence` |
+| `"null"` | — | — |
+
+### Pinning a value
+
+```jsonc
+// ✓ CORRECT — both fields required together
+{ "type": "string", "staticValue": "ok", "randomize": false }
+
+// ✗ WRONG — missing randomize: false → value will be generated randomly
+{ "type": "string", "staticValue": "ok" }
+```
+
+### Optional fields (presence)
+
+```jsonc
+// 60 % chance present, 40 % returns null
+{ "type": "string", "generate": "lorem.sentence", "presence": 0.6 }
+```
+
+---
+
+## Generator selection guide
+
+Pick the generator that best matches the **semantic meaning** of the field.
+
+### Identity / keys
+
+```
+field name contains → id, _id, *Id, uuid, guid     → "uuid"
+field name contains → redis_key, correlation_id      → "string.uuid"
+field name contains → code, serial, device_key,
+                       *_key, *_token, *_hash        → "string.alphanumeric"  args: { length: 8–16 }
+```
+
+### Person / user
+
+```
+full_name, display_name, author, assigned_to         → "person.fullName"
+first_name                                            → "person.firstName"
+last_name, surname                                    → "person.lastName"
+username, login, handle, user_handle                  → "internet.username"
+email, *_email                                        → "internet.email"
+domain, host, origin, *_domain                        → "internet.domainWord"
+```
+
+### Time
+
+```
+timestamp, *_at, *_time, event_time (current)         → "timestamp"
+created_at, last_seen (historical range)              → "number.int"  args: { min: 1700000000, max: 1767676980 }
+```
+
+### Text
+
+```
+description, message, explanation, note,
+text, comment, reason, details, error_text            → "lorem.sentence"
+tag, label, word, slug, category_name                 → "lorem.word"
+department, team                                      → "commerce.department"
+product_name, item_name                               → "commerce.productName"
+```
+
+### Numbers
+
+```
+percentage, *_pct, *_usage (0–100 float)              → "number.float"  min:0  max:100  args:{fractionDigits:1}
+temperature, pressure (sensor)                        → "number.float"  min/max per domain  args:{fractionDigits:2}
+price, amount, cost                                   → "number.float"  min:0.01  max:999.99  args:{fractionDigits:2}
+count, total, quantity, repeat_count                  → "number.int"   min:0  max:100
+severity, level, priority (numeric)                   → "number.int"   min:0  max:8
+step_id, sequence, order (inside array)               → "increment"
+```
+
+### Picking from a fixed list
+
+```
+driver_name, alarm_name, component — known fixed set  → "helpers.arrayElement"  args:{array:[...values]}
+```
+
+### Status / state fields
+
+Always model these as `"enum"` — never use a string generator for them:
+
+```jsonc
+// lifecycle states
+{ "type": "enum", "options": ["ACTIVE", "INACTIVE", "FAILED", "ACTIVATING"] }
+
+// traffic-light indicators
+{ "type": "enum", "options": ["GREEN", "YELLOW", "RED"] }
+
+// HTTP-like status
+{ "type": "enum", "options": ["ok", "error", "pending"] }
+
+// roles
+{ "type": "enum", "options": ["admin", "operator", "viewer"] }
+```
+
+---
+
+## Array modeling
+
+```jsonc
+// Variable-length list (most common)
+{ "type": "array", "count": { "min": 3, "max": 12 }, "items": { ... } }
+
+// Fixed-size data (e.g. exactly 4 metrics)
+{ "type": "array", "count": 4, "items": { ... } }
+
+// Paginated response  (wrap in object with metadata)
+{
+  "type": "object",
+  "schema": {
+    "items":       { "type": "array", "count": { "min": 10, "max": 25 }, "items": { ... } },
+    "total_count": { "type": "number", "generate": "number.int", "min": 50, "max": 500 },
+    "page":        { "type": "number", "staticValue": 1, "randomize": false }
+  }
+}
+```
+
+---
+
+## Common response patterns
+
+### Single resource (GET /resource/:id)
+
+```jsonc
+{
+  "type": "object",
+  "schema": {
+    "id":         { "type": "string", "generate": "uuid" },
+    "created_at": { "type": "number", "generate": "timestamp" },
+    "updated_at": { "type": "number", "generate": "timestamp" },
+    "status":     { "type": "enum",   "options": ["active", "inactive"] }
+  }
+}
+```
+
+### List resource (GET /resources)
+
+```jsonc
+{
+  "type": "array",
+  "count": { "min": 5, "max": 20 },
+  "items": {
+    "type": "object",
+    "schema": {
+      "id":   { "type": "string", "generate": "uuid" },
+      "name": { "type": "string", "generate": "lorem.word" }
+    }
+  }
+}
+```
+
+### Mutation success (POST / PUT / DELETE)
+
+```jsonc
+{
+  "type": "object",
+  "schema": {
+    "status":  { "type": "string", "staticValue": "ok",       "randomize": false },
+    "message": { "type": "string", "staticValue": "Created.",  "randomize": false }
+  }
+}
+```
+
+### Auth — current user (GET /auth/me)
+
+```jsonc
+{
+  "type": "object",
+  "schema": {
+    "id":           { "type": "string", "generate": "uuid" },
+    "username":     { "type": "string", "generate": "internet.username" },
+    "email":        { "type": "string", "generate": "internet.email" },
+    "display_name": { "type": "string", "generate": "person.fullName" },
+    "role":         { "type": "enum",   "options": ["admin", "operator", "viewer"],
+                      "staticValue": "operator", "randomize": false }
+  }
+}
+```
+
+### Error response (non-2xx status)
+
+```jsonc
+{
+  "method": "GET", "path": "/api/protected", "statusCode": 403,
+  "response": {
+    "type": "object",
+    "schema": {
+      "error":   { "type": "string", "staticValue": "Forbidden", "randomize": false },
+      "code":    { "type": "number", "staticValue": 403,         "randomize": false }
+    }
+  }
+}
+```
+
+### Socket — streaming data (interval)
+
+```jsonc
+{
+  "event": "live_readings", "trigger": "interval", "interval": 2000, "namespace": "/",
+  "payload": {
+    "type": "object",
+    "schema": {
+      "timestamp": { "type": "number", "generate": "timestamp" },
+      "values": {
+        "type": "array", "count": 4,
+        "items": {
+          "type": "object", "schema": {
+            "name":  { "type": "enum",   "options": ["temp", "pressure", "flow"] },
+            "value": { "type": "number", "generate": "number.float",
+                       "min": 0, "max": 100, "args": { "fractionDigits": 2 } }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+### Socket — connection handshake (connect)
+
+```jsonc
+{
+  "event": "connected", "trigger": "connect", "namespace": "/",
+  "payload": {
+    "type": "object",
+    "schema": {
+      "server":    { "type": "string", "staticValue": "mock-server", "randomize": false },
+      "version":   { "type": "string", "staticValue": "1.0.0",       "randomize": false },
+      "timestamp": { "type": "number", "generate": "timestamp" }
+    }
+  }
+}
+```
+
+---
+
+## Generation checklist
+
+Before outputting the file, verify:
+
+- [ ] Every endpoint has `method`, `path` (starts with `/`), and `response`
+- [ ] Every socket event has `event`, `trigger`, and `payload`
+- [ ] Interval socket events have a positive `interval` value
+- [ ] Every `enum` has a non-empty `options` array
+- [ ] Every `array` has an `items` definition
+- [ ] `staticValue` is always paired with `"randomize": false`
+- [ ] `staticValue` for enums exists in `options`
+- [ ] `min` ≤ `max` for all number ranges
+- [ ] `helpers.arrayElement` has `args.array` with at least one element
+- [ ] `increment` is only used inside `array` items
+- [ ] `count.min` ≤ `count.max` and both are non-negative integers
+
+---
+
+## Full reference — valid values
+
+```
+types:     string  number  boolean  enum  object  array  null
+methods:   GET  POST  PUT  PATCH  DELETE
+triggers:  interval  connect
+
+generators:
+  timestamp            number.int             internet.username
+  increment            number.float           internet.email
+  uuid                 string.alphanumeric    internet.domainWord
+  string.uuid          helpers.arrayElement   lorem.sentence
+  person.fullName      commerce.department    lorem.word
+  person.firstName     commerce.productName
+  person.lastName
+```

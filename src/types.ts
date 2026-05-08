@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 // ---------------------------------------------------------------------------
 // Schema Types — describes the shape of a mock-schema.json file
 // ---------------------------------------------------------------------------
@@ -213,4 +214,68 @@ export interface LoadedSchema {
   schema: MockSchema;
   filePath: string;
   loadedAt: Date;
+=======
+export type FieldType = 'string' | 'number' | 'boolean' | 'enum' | 'object' | 'array' | 'null';
+
+export interface CountRange {
+  min: number;
+  max: number;
+}
+
+export interface FieldSchema {
+  type: FieldType;
+  description?: string;
+
+  // Static / controlled value
+  staticValue?: unknown;
+  randomize?: boolean;
+
+  // Probability the field has a real value (0–1). If check fails, field is null.
+  presence?: number;
+
+  // Faker.js generator key, e.g. "number.int", "internet.email", "timestamp"
+  generate?: string;
+
+  // Extra args forwarded to the faker method (e.g. { length: 8 }, { fractionDigits: 2 })
+  args?: Record<string, unknown>;
+
+  // Number range for numeric generators (can also be inside args)
+  min?: number;
+  max?: number;
+
+  // Enum options
+  options?: string[];
+
+  // Object fields
+  schema?: Record<string, FieldSchema>;
+
+  // Array settings
+  count?: number | CountRange;
+  items?: FieldSchema;
+}
+
+export interface EndpointSchema {
+  method: string;
+  path: string;
+  description?: string;
+  delay?: number;
+  statusCode?: number;
+  response: FieldSchema;
+}
+
+export interface SocketEventSchema {
+  event: string;
+  description?: string;
+  trigger: 'interval' | 'connect';
+  interval?: number;
+  namespace?: string;
+  payload: FieldSchema;
+}
+
+export interface MockSchema {
+  version?: string;
+  title?: string;
+  endpoints: EndpointSchema[];
+  sockets: SocketEventSchema[];
+>>>>>>> 820daac (Initialize mock API server with essential files, including package.json, README, and schema example. Add .gitignore, TypeScript configuration, and data generation logic. Implement server setup and schema loading functionality.)
 }

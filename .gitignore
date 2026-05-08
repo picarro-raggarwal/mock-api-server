@@ -1,5 +1,10 @@
 node_modules/
 dist/
+<<<<<<< HEAD
 *.js.map
 .env
 .env.local
+=======
+.env
+*.log
+>>>>>>> 820daac (Initialize mock API server with essential files, including package.json, README, and schema example. Add .gitignore, TypeScript configuration, and data generation logic. Implement server setup and schema loading functionality.)
